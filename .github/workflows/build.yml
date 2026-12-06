@@ -33,11 +33,11 @@ jobs:
             os: windows-2022
             platform: windows-x64
           - name: macOS
-            os: macos-14
+            os: macos-latest # pinned macOS images get retired; the deployment target is set in CMake
             platform: macos-universal
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the version
         id: version
@@ -111,7 +111,7 @@ jobs:
           echo "Contents of $file:"
           find "stage/$name" -maxdepth 3 | sort
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ChordView-${{ matrix.platform }}
           path: ${{ steps.package.outputs.file }}
@@ -126,9 +126,9 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
