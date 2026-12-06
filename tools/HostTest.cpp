@@ -1,6 +1,6 @@
 // Loads the built plugin through JUCE's hosting layer (VST3 and LV2), the way a DAW would, and
 // checks that it passes MIDI through unchanged, saves and restores its state, and opens its editor.
-// Usage: ChordViewHostTest <plugin.vst3 | plugin.lv2>...
+// Usage: ChordViewHostTest <plugin.vst3 | plugin.lv2 | LV2 URI>...
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -118,7 +118,12 @@ int main (int argc, char* argv[])
     juce::addDefaultFormatsToManager (manager);
 
     for (int i = 1; i < argc; ++i)
-        testPlugin (manager, juce::File::getCurrentWorkingDirectory().getChildFile (argv[i]).getFullPathName());
+    {
+        // LV2 plugins can also be given by URI (how hosts find installed ones, e.g. urn:chordview:chord-view)
+        const juce::String arg (argv[i]);
+        const bool isUri = arg.startsWith ("urn:") || arg.startsWith ("http://") || arg.startsWith ("https://");
+        testPlugin (manager, isUri ? arg : juce::File::getCurrentWorkingDirectory().getChildFile (arg).getFullPathName());
+    }
 
     std::printf ("%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

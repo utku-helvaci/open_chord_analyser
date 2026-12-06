@@ -31,7 +31,7 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
         "clap-$_clap.tar.gz::https://github.com/free-audio/clap/archive/$_clap.tar.gz"
         "clap-helpers-$_claphelpers.tar.gz::https://github.com/free-audio/clap-helpers/archive/$_claphelpers.tar.gz"
         "MTS-ESP-$_mtsesp.tar.gz::https://github.com/ODDSound/MTS-ESP/archive/$_mtsesp.tar.gz")
-sha256sums=('SKIP'
+sha256sums=('9cda6b0e76051cff72b2dd25742f2a3009ed228d6aeb86d80ca4008445c5a18a'
             '103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424'
             '6a3c515103f4f09355fbccd26d72c16b5c6149897c5348c5fd867a99d419a7aa'
             '30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca'
