@@ -1,0 +1,54 @@
+Chord View - installing a release build
+=======================================
+
+Chord View is a MIDI effect: put it before an instrument on a MIDI track. MIDI passes
+through unchanged. Pick the format your DAW uses (VST3 works almost everywhere; Bitwig and
+REAPER also load CLAP; Logic and GarageBand use AU).
+
+
+Windows
+-------
+  VST3\ChordView.vst3   ->  C:\Program Files\Common Files\VST3\
+  CLAP\ChordView.clap   ->  C:\Program Files\Common Files\CLAP\
+  LV2\ChordView.lv2     ->  %APPDATA%\LV2\
+  Standalone\ChordView.exe runs on its own (pick a MIDI input under Options).
+
+The builds are not code-signed, so Windows SmartScreen may warn about the standalone app.
+
+
+macOS (Apple Silicon and Intel, macOS 12 or later)
+--------------------------------------------------
+  VST3/ChordView.vst3       ->  ~/Library/Audio/Plug-Ins/VST3/
+  AU/ChordView.component    ->  ~/Library/Audio/Plug-Ins/Components/
+  CLAP/ChordView.clap       ->  ~/Library/Audio/Plug-Ins/CLAP/
+  LV2/ChordView.lv2         ->  ~/Library/Audio/Plug-Ins/LV2/
+  Standalone/ChordView.app  ->  /Applications/
+
+The builds are not notarised by Apple. After copying, clear the download quarantine in
+Terminal or macOS will refuse to load them, e.g.:
+
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/ChordView.vst3
+
+
+Linux (x86_64)
+--------------
+  lib/vst3/ChordView.vst3  ->  ~/.vst3/
+  lib/lv2/ChordView.lv2    ->  ~/.lv2/
+  lib/clap/ChordView.clap  ->  ~/.clap/
+  bin/chord-view           ->  the standalone app; run it from anywhere
+
+Needs ALSA, FreeType, fontconfig and libcurl, which nearly every desktop distribution has.
+On Arch-based systems you can build a package instead: see packaging/arch/PKGBUILD in the
+source repository.
+
+
+Updates
+-------
+When its window opens, Chord View asks GitHub (at most once a day) whether a newer release
+exists and shows an "Update to ..." button if so. Turn this off under Settings > Updates.
+
+
+Licence
+-------
+Chord View is free software under the GNU Affero General Public License, version 3 or later
+(see LICENSE). Source: https://github.com/utku-helvaci/open_chord_analyser

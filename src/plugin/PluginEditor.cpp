@@ -74,6 +74,11 @@ ChordViewEditor::ChordViewEditor (ChordViewProcessor& p)
     settingsButton.onClick = [this] { showSettings (settingsButton.getToggleState()); };
     addAndMakeVisible (settingsButton);
 
+    updateButton.setColour (juce::TextButton::buttonColourId, theme::accent.withAlpha (0.22f));
+    updateButton.setTooltip ("A newer Chord View is out: open its release page on GitHub");
+    updateButton.onClick = [this] { proc.updates().openReleasePage(); };
+    addChildComponent (updateButton);
+
     proc.settingsTree().addListener (this);
     refreshHeader();
 
@@ -87,6 +92,9 @@ ChordViewEditor::ChordViewEditor (ChordViewProcessor& p)
 
     refreshNow (juce::Time::getMillisecondCounterHiRes() * 0.001);
     startTimerHz (30);
+
+    refreshUpdateButton();
+    proc.updates().checkIfDue(); // at most once a day, in the background
 }
 
 ChordViewEditor::~ChordViewEditor()
@@ -106,6 +114,9 @@ void ChordViewEditor::refreshNow (double now)
 {
     proc.tuning().refresh();
     const bool changed = proc.engine().update (now);
+
+    if (proc.updates().getInfo().status != lastUpdateStatus)
+        refreshUpdateButton();
 
     if (changed || viewDirty || proc.engine().version() != lastVersion)
     {
@@ -206,6 +217,16 @@ void ChordViewEditor::valueTreePropertyChanged (juce::ValueTree&, const juce::Id
     viewDirty = true;
 }
 
+void ChordViewEditor::refreshUpdateButton()
+{
+    const auto info = proc.updates().getInfo();
+    lastUpdateStatus = info.status;
+    const bool available = info.status == UpdateChecker::Status::updateAvailable;
+    updateButton.setVisible (available);
+    resized();
+    repaint();
+}
+
 void ChordViewEditor::refreshHeader()
 {
     channelBox.setSelectedId ((int) proc.getSetting (settings::channel) + 1, juce::dontSendNotification);
@@ -250,10 +271,21 @@ void ChordViewEditor::paint (juce::Graphics& g)
         g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (c));
     }
 
-    g.setColour (theme::text);
-    g.setFont (theme::font (18.0f, true));
-    g.drawText ("Chord View", juce::Rectangle<float> (logo.getRight() + 10.0f, 0.0f, 200.0f, (float) headerHeight),
-                juce::Justification::centredLeft);
+    // Title and version (they give way to the update button when the window is narrow)
+    if (! titleHidden)
+    {
+        const auto titleFont = theme::font (18.0f, true);
+        const float x = logo.getRight() + 10.0f;
+        g.setColour (theme::text);
+        g.setFont (titleFont);
+        g.drawText ("Chord View", juce::Rectangle<float> (x, 0.0f, 200.0f, (float) headerHeight), juce::Justification::centredLeft);
+
+        g.setColour (theme::textFaint);
+        g.setFont (theme::font (12.0f));
+        g.drawText ("v" + UpdateChecker::currentVersion(),
+                    juce::Rectangle<float> (x + theme::textWidth (titleFont, "Chord View") + 7.0f, 2.0f, 80.0f, (float) headerHeight),
+                    juce::Justification::centredLeft);
+    }
 
     g.setColour (theme::outline);
     g.fillRect (0, headerHeight - 1, getWidth(), 1);
@@ -282,6 +314,31 @@ void ChordViewEditor::resized()
     latchButton.setBounds (header.removeFromRight (82));
     header.removeFromRight (8);
     channelBox.setBounds (header.removeFromRight (136));
+    header.removeFromRight (12);
+
+    // Update button: after the title if there is room, otherwise in the title's place (shortened if need be)
+    const int titleStart = margin + 2 + 26 + 10;
+    const int titleEnd = titleStart + (int) std::ceil (theme::textWidth (theme::font (18.0f, true), "Chord View") + 7.0f
+                                                       + theme::textWidth (theme::font (12.0f), "v" + UpdateChecker::currentVersion())) + 14;
+    const auto latest = proc.updates().getInfo().latestVersion;
+    const auto fullText = "Update to " + latest + juce::String::fromUTF8 (" \xE2\x86\x97");
+    const auto shortText = latest + juce::String::fromUTF8 (" \xE2\x86\x97");
+    auto widthOf = [] (const juce::String& text) { return (int) theme::textWidth (theme::font (14.0f), text) + 28; };
+
+    titleHidden = false;
+
+    if (header.getRight() - titleEnd >= widthOf (fullText))
+    {
+        updateButton.setButtonText (fullText);
+        updateButton.setBounds (titleEnd, header.getY(), widthOf (fullText), header.getHeight());
+    }
+    else
+    {
+        const auto text = header.getRight() - titleStart >= widthOf (fullText) ? fullText : shortText;
+        updateButton.setButtonText (text);
+        updateButton.setBounds (titleStart, header.getY(), juce::jmin (widthOf (text), header.getRight() - titleStart), header.getHeight());
+        titleHidden = updateButton.isVisible();
+    }
 
     auto body = getLocalBounds().withTrimmedTop (headerHeight).reduced (margin);
     const int keyboardHeight = juce::jlimit (96, 170, getHeight() / 5);

@@ -64,6 +64,23 @@ SettingsPanel::SettingsPanel (ChordViewProcessor& p)
     addSlider (1, "In-tune tolerance", tolerance, 2.0, 45.0, 1.0, juce::String::fromUTF8 (" \xC2\xA2"),
                "Free tunings: deviations up to this from 12-TET count as in tune (bigger ones get ^ / v)");
 
+    // Updates (a per-computer preference, not stored in the session)
+    addHeader (1, "Updates");
+    updateToggle.setTooltip ("Once a day, when this window opens, ask GitHub whether a newer release is out");
+    updateToggle.onClick = [this] { processor.updates().setEnabled (updateToggle.getToggleState()); };
+    addAndMakeVisible (updateToggle);
+    rows.push_back ({ "Check for updates", &updateToggle, nullptr, 1, false, {} });
+
+    updateStatus.setColour (juce::Label::textColourId, theme::textDim);
+    updateStatus.setFont (theme::font (12.5f));
+    updateStatus.setMinimumHorizontalScale (0.7f);
+    checkNowButton.onClick = [this] { processor.updates().checkNow(); };
+    updateRow.addAndMakeVisible (updateStatus);
+    updateRow.addAndMakeVisible (checkNowButton);
+    addAndMakeVisible (updateRow);
+    rows.push_back ({ "", &updateRow, nullptr, 1, false, {} });
+    processor.updates().addChangeListener (this);
+
     addHeader (2, "Tuning");
     addCombo (2, "Tuning", tuningMode, { "12-TET", "EDO", "Scala file", "MTS-ESP" },
               "How MIDI keys map to pitches. Use the same tuning as your synth.");
@@ -107,6 +124,7 @@ SettingsPanel::SettingsPanel (ChordViewProcessor& p)
 
 SettingsPanel::~SettingsPanel()
 {
+    processor.updates().removeChangeListener (this);
     processor.settingsTree().removeListener (this);
 }
 
@@ -208,7 +226,22 @@ void SettingsPanel::refresh()
                            juce::dontSendNotification);
 
     clearKbm.setEnabled (kbm.isNotEmpty());
+    refreshUpdates();
     resized();
+}
+
+void SettingsPanel::refreshUpdates()
+{
+    auto& updates = processor.updates();
+    const auto info = updates.getInfo();
+    const bool configured = info.status != UpdateChecker::Status::notConfigured;
+
+    updateToggle.setEnabled (configured);
+    updateToggle.setToggleState (updates.isEnabled(), juce::dontSendNotification);
+    checkNowButton.setEnabled (configured && info.status != UpdateChecker::Status::checking);
+    updateStatus.setText ("v" + UpdateChecker::currentVersion() + juce::String::fromUTF8 ("  \xC2\xB7  ") + UpdateChecker::describe (info),
+                          juce::dontSendNotification);
+    updateStatus.setTooltip (updateStatus.getText());
 }
 
 void SettingsPanel::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& id)
@@ -270,7 +303,7 @@ void SettingsPanel::resized()
 
     const int gapBetweenColumns = 24;
     const int columnWidth = (area.getWidth() - 2 * gapBetweenColumns) / 3;
-    const int rowHeight = juce::jlimit (24, 30, area.getHeight() / 13);
+    const int rowHeight = juce::jlimit (22, 30, area.getHeight() / 13);
 
     std::array<int, 3> y { area.getY(), area.getY(), area.getY() };
 
@@ -320,6 +353,11 @@ void SettingsPanel::resized()
 
         rowY += rowHeight;
     }
+
+    // Update status and its button share one row
+    auto statusRow = updateRow.getLocalBounds();
+    checkNowButton.setBounds (statusRow.removeFromRight (92));
+    updateStatus.setBounds (statusRow.withTrimmedRight (6));
 
     // Scala buttons share one row
     auto buttons = scalaButtons.getLocalBounds();

@@ -8,7 +8,8 @@ class ChordViewProcessor;
 
 /** Overlay with every option, bound to the processor's settings tree. */
 class SettingsPanel final : public juce::Component,
-                            private juce::ValueTree::Listener
+                            private juce::ValueTree::Listener,
+                            private juce::ChangeListener
 {
 public:
     explicit SettingsPanel (ChordViewProcessor&);
@@ -35,6 +36,8 @@ private:
     };
 
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { refreshUpdates(); }
+    void refreshUpdates();
 
     juce::ComboBox& addCombo (int column, const juce::String& title, const juce::Identifier& id, const juce::StringArray& items,
                               const juce::String& tooltip);
@@ -53,6 +56,10 @@ private:
     juce::TextButton loadScl { "Load .scl" }, loadKbm { "Load .kbm" }, clearKbm { "Clear map" };
     juce::Component scalaButtons;
     juce::Label scalaInfo;
+    juce::ToggleButton updateToggle { "Check for updates" };
+    juce::Component updateRow;
+    juce::Label updateStatus;
+    juce::TextButton checkNowButton { "Check now" };
     juce::TextButton closeButton { "Done" };
     std::unique_ptr<juce::FileChooser> chooser;
 };

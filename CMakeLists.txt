@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Must come before project(). macOS 12 is JUCE 9's default, and new Xcode releases need it.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
+
 project(ChordView VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -12,13 +15,22 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+if(MSVC)
+    # Static runtime: the plugin then doesn't need the Visual C++ redistributable
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(CHORDVIEW_BUILD_PLUGIN "Build the plugin (downloads JUCE)" ON)
 option(CHORDVIEW_BUILD_CLAP "Also build a CLAP plugin (downloads clap-juce-extensions)" ON)
 option(CHORDVIEW_MTS_ESP "Support MTS-ESP microtuning (downloads the MTS-ESP client)" ON)
+option(CHORDVIEW_UPDATE_CHECK "Let the plugin ask GitHub whether a newer release is out" ON)
 option(CHORDVIEW_BUILD_TESTS "Build the unit tests" ON)
 option(CHORDVIEW_BUILD_SNAPSHOT "Build the headless screenshot tool" OFF)
 option(CHORDVIEW_BUILD_HOST_TESTS "Build tools that load the built plugins like a DAW would" OFF)
 option(CHORDVIEW_COPY_PLUGINS "Install plugins into ~/.vst3, ~/.lv2 and ~/.clap after building" OFF)
+
+set(CHORDVIEW_GITHUB_REPO "" CACHE STRING
+    "GitHub repository (owner/name) whose releases the update check asks about; empty = take it from the git remote")
 
 #===============================================================================
 # Analysis core: plain C++, no JUCE
@@ -29,7 +41,8 @@ add_library(chordview_core STATIC
     src/core/JustIntonation.cpp
     src/core/Key.cpp
     src/core/Scala.cpp
-    src/core/Theory.cpp)
+    src/core/Theory.cpp
+    src/core/Version.cpp)
 
 target_include_directories(chordview_core PUBLIC src)
 target_compile_features(chordview_core PUBLIC cxx_std_20)
@@ -49,6 +62,38 @@ endif()
 
 if(NOT CHORDVIEW_BUILD_PLUGIN)
     return()
+endif()
+
+#===============================================================================
+# Which GitHub repository the update check asks: given explicitly (the release workflow does),
+# or read from this checkout's "origin" remote.
+set(chordview_update_repo "")
+
+if(CHORDVIEW_UPDATE_CHECK)
+    set(chordview_update_repo "${CHORDVIEW_GITHUB_REPO}")
+
+    if(NOT chordview_update_repo)
+        find_package(Git QUIET)
+
+        if(GIT_FOUND)
+            execute_process(COMMAND "${GIT_EXECUTABLE}" remote get-url origin
+                            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                            OUTPUT_VARIABLE chordview_origin
+                            OUTPUT_STRIP_TRAILING_WHITESPACE
+                            ERROR_QUIET
+                            RESULT_VARIABLE chordview_git_result)
+
+            if(chordview_git_result EQUAL 0 AND chordview_origin MATCHES "github\\.com[:/]([^/]+/[^/]+)$")
+                string(REGEX REPLACE "\\.git$" "" chordview_update_repo "${CMAKE_MATCH_1}")
+            endif()
+        endif()
+    endif()
+endif()
+
+if(chordview_update_repo)
+    message(STATUS "Chord View ${PROJECT_VERSION}: update checks ask github.com/${chordview_update_repo}")
+else()
+    message(STATUS "Chord View ${PROJECT_VERSION}: update checks are off")
 endif()
 
 #===============================================================================
@@ -85,7 +130,8 @@ if(APPLE)
 endif()
 
 juce_add_plugin(ChordView
-    PRODUCT_NAME "Chord View"
+    PRODUCT_NAME "ChordView"
+    PLUGIN_NAME "Chord View"
     COMPANY_NAME "Chord View"
     BUNDLE_ID com.chordview.chordview
     DESCRIPTION "Shows the notes and chord you play - 12-TET, EDOs and free microtonal tunings"
@@ -100,6 +146,8 @@ juce_add_plugin(ChordView
     VST3_CATEGORIES Fx Analyzer
     LV2URI "urn:chordview:chord-view"
     LV2_PLUGIN_CLASS MIDIPlugin
+    NEEDS_CURL TRUE
+    NEEDS_WEB_BROWSER FALSE
     COPY_PLUGIN_AFTER_BUILD ${CHORDVIEW_COPY_PLUGINS})
 
 set(CHORDVIEW_UI_SOURCES
@@ -107,6 +155,7 @@ set(CHORDVIEW_UI_SOURCES
     src/plugin/PluginEditor.cpp
     src/plugin/PluginProcessor.cpp
     src/plugin/TuningProvider.cpp
+    src/plugin/UpdateChecker.cpp
     src/ui/ChordDisplay.cpp
     src/ui/ChordWheel.cpp
     src/ui/KeyboardView.cpp
@@ -116,12 +165,18 @@ set(CHORDVIEW_UI_SOURCES
 
 set(CHORDVIEW_JUCE_DEFINITIONS
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_sources(ChordView PRIVATE ${CHORDVIEW_UI_SOURCES})
-target_compile_definitions(ChordView PUBLIC ${CHORDVIEW_JUCE_DEFINITIONS})
+target_compile_definitions(ChordView
+    PUBLIC
+        ${CHORDVIEW_JUCE_DEFINITIONS}
+        JUCE_USE_CURL=1 # HTTPS for the update check on Linux
+    PRIVATE
+        CHORDVIEW_VERSION="${PROJECT_VERSION}"
+        CHORDVIEW_GITHUB_REPO="${chordview_update_repo}")
+target_compile_options(ChordView PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_link_libraries(ChordView
     PRIVATE
         chordview_core
@@ -144,11 +199,66 @@ if(CHORDVIEW_BUILD_CLAP)
 endif()
 
 #===============================================================================
+# Install (component "chordview"; JUCE and CLAP have install rules of their own, so use
+#   cmake --install <build> --component chordview).
+# Linux gets the standard plugin folders (lib/vst3, lib/lv2, lib/clap) and bin/chord-view.
+# Windows and macOS get one folder per format: the layout of the release archives.
+include(GNUInstallDirs)
+
+if(WIN32 OR APPLE)
+    set(chordview_vst3_dir VST3)
+    set(chordview_lv2_dir LV2)
+    set(chordview_clap_dir CLAP)
+    set(chordview_app_dir Standalone)
+else()
+    set(chordview_vst3_dir "${CMAKE_INSTALL_LIBDIR}/vst3")
+    set(chordview_lv2_dir "${CMAKE_INSTALL_LIBDIR}/lv2")
+    set(chordview_clap_dir "${CMAKE_INSTALL_LIBDIR}/clap")
+    set(chordview_app_dir "${CMAKE_INSTALL_BINDIR}")
+endif()
+
+get_target_property(chordview_vst3 ChordView_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(chordview_lv2 ChordView_LV2 JUCE_PLUGIN_ARTEFACT_FILE)
+get_target_property(chordview_app ChordView_Standalone JUCE_PLUGIN_ARTEFACT_FILE)
+
+install(DIRECTORY "${chordview_vst3}" DESTINATION "${chordview_vst3_dir}" USE_SOURCE_PERMISSIONS COMPONENT chordview)
+install(DIRECTORY "${chordview_lv2}" DESTINATION "${chordview_lv2_dir}" USE_SOURCE_PERMISSIONS COMPONENT chordview)
+
+if(APPLE)
+    get_target_property(chordview_au ChordView_AU JUCE_PLUGIN_ARTEFACT_FILE)
+    install(DIRECTORY "${chordview_au}" DESTINATION AU USE_SOURCE_PERMISSIONS COMPONENT chordview)
+    install(DIRECTORY "${chordview_app}" DESTINATION "${chordview_app_dir}" USE_SOURCE_PERMISSIONS COMPONENT chordview)
+elseif(WIN32)
+    install(PROGRAMS "${chordview_app}" DESTINATION "${chordview_app_dir}" COMPONENT chordview)
+else()
+    install(PROGRAMS "${chordview_app}" DESTINATION "${chordview_app_dir}" RENAME chord-view COMPONENT chordview)
+    install(FILES packaging/linux/chord-view.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT chordview)
+    install(FILES packaging/linux/chord-view.svg DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+            COMPONENT chordview)
+endif()
+
+if(CHORDVIEW_BUILD_CLAP)
+    get_target_property(chordview_clap ChordView_CLAP JUCE_PLUGIN_ARTEFACT_FILE)
+
+    if(APPLE)
+        install(DIRECTORY "${chordview_clap}" DESTINATION "${chordview_clap_dir}" USE_SOURCE_PERMISSIONS COMPONENT chordview)
+    else()
+        install(PROGRAMS "${chordview_clap}" DESTINATION "${chordview_clap_dir}" COMPONENT chordview)
+    endif()
+endif()
+
+#===============================================================================
 # Renders the editor to PNGs without a DAW (for checking the UI): ChordViewSnapshot <dir>
 if(CHORDVIEW_BUILD_SNAPSHOT)
     juce_add_console_app(ChordViewSnapshot PRODUCT_NAME "ChordViewSnapshot")
     target_sources(ChordViewSnapshot PRIVATE tools/Snapshot.cpp ${CHORDVIEW_UI_SOURCES})
-    target_compile_definitions(ChordViewSnapshot PRIVATE ${CHORDVIEW_JUCE_DEFINITIONS})
+    # Its update checker reads a cache the tool writes itself, so it never goes online
+    target_compile_definitions(ChordViewSnapshot PRIVATE
+        ${CHORDVIEW_JUCE_DEFINITIONS} JUCE_USE_CURL=0
+        CHORDVIEW_VERSION="${PROJECT_VERSION}"
+        CHORDVIEW_GITHUB_REPO="example/chord-view-snapshot"
+        CHORDVIEW_SETTINGS_NAME="ChordViewSnapshot")
+    target_compile_options(ChordViewSnapshot PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
     target_link_libraries(ChordViewSnapshot
         PRIVATE
             chordview_core
@@ -160,14 +270,25 @@ endif()
 
 #===============================================================================
 # Host tests: load the built VST3/LV2 through JUCE's hosting code and the CLAP through a tiny CLAP host.
-#   ChordViewHostTest "<build>/ChordView_artefacts/Release/VST3/Chord View.vst3" ".../LV2/Chord View.lv2"
-#   clap_smoke_test ".../CLAP/Chord View.clap"
+#   ChordViewHostTest "<build>/ChordView_artefacts/Release/VST3/ChordView.vst3" ".../LV2/ChordView.lv2"
+#   clap_smoke_test ".../CLAP/ChordView.clap"
 if(CHORDVIEW_BUILD_HOST_TESTS)
     juce_add_console_app(ChordViewHostTest PRODUCT_NAME "ChordViewHostTest")
     target_sources(ChordViewHostTest PRIVATE tools/HostTest.cpp)
     target_compile_definitions(ChordViewHostTest PRIVATE
         JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_LV2=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(ChordViewHostTest PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+
+    # One real update check against GitHub, as an old version (0.0.1) with its own settings file
+    juce_add_console_app(ChordViewUpdateCheckTest PRODUCT_NAME "ChordViewUpdateCheckTest" NEEDS_CURL TRUE)
+    target_sources(ChordViewUpdateCheckTest PRIVATE tools/UpdateCheckTest.cpp src/plugin/UpdateChecker.cpp)
+    target_compile_definitions(ChordViewUpdateCheckTest PRIVATE
+        JUCE_USE_CURL=1 JUCE_WEB_BROWSER=0
+        CHORDVIEW_VERSION="0.0.1"
+        CHORDVIEW_GITHUB_REPO="${chordview_update_repo}"
+        CHORDVIEW_SETTINGS_NAME="ChordViewUpdateCheckTest")
+    target_link_libraries(ChordViewUpdateCheckTest PRIVATE
+        chordview_core juce::juce_events juce::juce_data_structures juce::juce_recommended_config_flags)
 
     if(CHORDVIEW_BUILD_CLAP AND NOT WIN32)
         add_executable(clap_smoke_test tools/ClapSmokeTest.cpp)

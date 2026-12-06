@@ -1,5 +1,8 @@
 # Chord View
 
+[![Build](https://github.com/utku-helvaci/open_chord_analyser/actions/workflows/build.yml/badge.svg)](https://github.com/utku-helvaci/open_chord_analyser/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/utku-helvaci/open_chord_analyser)](https://github.com/utku-helvaci/open_chord_analyser/releases/latest)
+
 A MIDI-effect plugin that shows what you are playing: the notes light up on a keyboard, the chord is
 named (with inversions, extensions and alterations), and a chord wheel places it in its key. It
 also understands microtonal music: EDOs, Scala tunings, MTS-ESP and pitch bend / MPE.
@@ -7,7 +10,24 @@ also understands microtonal music: EDOs, Scala tunings, MTS-ESP and pitch bend /
 MIDI goes in and comes out unchanged, so you can put it anywhere in a MIDI chain, typically right
 before an instrument.
 
-Formats: **VST3**, **LV2**, **CLAP** and a **Standalone** app (AU too on macOS).
+Formats: **VST3**, **LV2**, **CLAP** and a **Standalone** app (AU too on macOS), for Windows,
+macOS and Linux.
+
+## Download
+
+Get the build for your system from the
+[latest release](https://github.com/utku-helvaci/open_chord_analyser/releases/latest). Each archive
+contains an `INSTALL.txt` that says where the files go.
+
+On Arch-based systems you can build and install a package instead:
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+It installs the VST3, LV2 and CLAP plugins in `/usr/lib/{vst3,lv2,clap}` and the standalone app as
+`chord-view`.
 
 ## What it shows
 
@@ -28,6 +48,8 @@ Formats: **VST3**, **LV2**, **CLAP** and a **Standalone** app (AU too on macOS).
   `1/6:1/5:1/4`, with its error in cents.
 - **Audition**: click a chord on the wheel or a key on the keyboard to send notes to the MIDI
   output (switch this off in Settings if you don't want it).
+- **Update notice**: when a newer release is out, an "Update to …" button in the header opens its
+  download page (see [Update checks](#update-checks)).
 
 ## Microtonal support
 
@@ -74,11 +96,11 @@ Linux needs CMake ≥ 3.22, a C++20 compiler, git, and the JUCE Linux dependenci
 
 ```sh
 # Arch / EndeavourOS
-sudo pacman -S --needed base-devel cmake ninja git alsa-lib freetype2 fontconfig \
+sudo pacman -S --needed base-devel cmake ninja git alsa-lib curl freetype2 fontconfig \
     libx11 libxcomposite libxcursor libxext libxinerama libxrandr libxrender libxi
 
 # Debian / Ubuntu
-sudo apt install build-essential cmake ninja-build git libasound2-dev \
+sudo apt install build-essential cmake ninja-build git libasound2-dev libcurl4-openssl-dev \
     libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
     libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
 ```
@@ -92,16 +114,21 @@ ctest --test-dir build        # unit tests of the analysis code
 ```
 
 The first configure downloads JUCE 9.0.6, clap-juce-extensions and the MTS-ESP client. The plugins
-end up in `build/ChordView_artefacts/Release/` (`VST3/`, `LV2/`, `CLAP/`, `Standalone/`).
+end up in `build/ChordView_artefacts/Release/` (`VST3/ChordView.vst3`, `LV2/ChordView.lv2`,
+`CLAP/ChordView.clap`, `Standalone/ChordView`).
 
-To install them for your user, either configure with `-DCHORDVIEW_COPY_PLUGINS=ON` (copies to
-`~/.vst3`, `~/.lv2` and `~/.clap` after each build) or copy the bundles there yourself.
+To install them for your user, configure with `-DCHORDVIEW_COPY_PLUGINS=ON` (copies to `~/.vst3`,
+`~/.lv2` and `~/.clap` after each build) or copy the bundles there yourself. For a system-wide or
+packaged install, use `cmake --install build --component chordview` (with `DESTDIR` /
+`--prefix`); JUCE and CLAP add install rules of their own, so name the component.
 
 | CMake option | Default | |
 |---|---|---|
 | `CHORDVIEW_BUILD_PLUGIN` | ON | Build the plugin (needs JUCE). OFF builds only the analysis library and tests. |
 | `CHORDVIEW_BUILD_CLAP` | ON | Also build a CLAP. |
 | `CHORDVIEW_MTS_ESP` | ON | MTS-ESP support. |
+| `CHORDVIEW_UPDATE_CHECK` | ON | Let the plugin ask GitHub for newer releases. |
+| `CHORDVIEW_GITHUB_REPO` | from `git remote` | `owner/name` of the repository whose releases are checked. |
 | `CHORDVIEW_BUILD_TESTS` | ON | Unit tests. |
 | `CHORDVIEW_COPY_PLUGINS` | OFF | Install into `~/.vst3`, `~/.lv2`, `~/.clap` after building. |
 | `CHORDVIEW_BUILD_SNAPSHOT` | OFF | Headless screenshot tool (see below). |
@@ -122,6 +149,29 @@ Put Chord View in front of the instrument, so the notes pass through it on the w
 For microtonal work, set the same tuning here as in your synth, or use MTS-ESP so both follow the
 same master.
 
+## Update checks
+
+When its window opens, Chord View asks GitHub's API for this repository's latest release, at most
+once a day and in the background. If that release is newer than the running version, an
+"Update to …" button appears in the header and opens the release page. Nothing is downloaded or
+installed automatically, and no information about you or your music is sent: it is one anonymous
+request to `api.github.com`.
+
+The result is shared by every Chord View on the computer (`~/.config/ChordView`,
+`%APPDATA%\ChordView` or `~/Library/Application Support/ChordView`). Turn the check off under
+Settings → Updates, by setting the environment variable `CHORDVIEW_NO_UPDATE_CHECK=1`, or at build
+time with `-DCHORDVIEW_UPDATE_CHECK=OFF`.
+
+## Releasing
+
+1. Set the new version in `project(ChordView VERSION …)` in `CMakeLists.txt` and `pkgver` in
+   `packaging/arch/PKGBUILD`, and commit.
+2. Push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The [Build workflow](.github/workflows/build.yml) builds and tests every push on Linux, Windows
+and macOS; for a `v*` tag it also publishes the release with the three archives. After that, update
+the PKGBUILD checksums with `updpkgsums` (from `pacman-contrib`).
+
 ## Development
 
 ```
@@ -129,9 +179,11 @@ src/core/     analysis library, plain C++20 (no JUCE): chord naming, EDO notatio
               just intonation, key detection          -> tested by tests/CoreTests.cpp
 src/plugin/   processor (MIDI handling), engine (what to show), tuning, editor, settings
 src/ui/       chord display, chord wheel, keyboard, settings panel, look and feel
-tools/        Snapshot.cpp       renders the editor to PNGs without a DAW
-              HostTest.cpp       loads the built VST3/LV2 through JUCE's hosting code
-              ClapSmokeTest.cpp  loads the built CLAP with a minimal CLAP host
+tools/        Snapshot.cpp         renders the editor to PNGs without a DAW
+              HostTest.cpp         loads the built VST3/LV2 through JUCE's hosting code
+              ClapSmokeTest.cpp    loads the built CLAP with a minimal CLAP host
+              UpdateCheckTest.cpp  asks GitHub for the latest release, as the plugin does
+packaging/    INSTALL.txt for the release archives, Linux desktop entry, Arch PKGBUILD
 ```
 
 The audio thread only records MIDI state in lock-free atomics and passes the MIDI buffer through;
@@ -142,13 +194,16 @@ cmake -B build -DCHORDVIEW_BUILD_SNAPSHOT=ON -DCHORDVIEW_BUILD_HOST_TESTS=ON
 cmake --build build
 xvfb-run -a build/ChordViewSnapshot_artefacts/Release/ChordViewSnapshot snapshots/
 A=build/ChordView_artefacts/Release
-xvfb-run -a build/ChordViewHostTest_artefacts/Release/ChordViewHostTest "$A/VST3/Chord View.vst3" "$A/LV2/Chord View.lv2"
-build/clap_smoke_test "$A/CLAP/Chord View.clap"
+xvfb-run -a build/ChordViewHostTest_artefacts/Release/ChordViewHostTest "$A/VST3/ChordView.vst3" "$A/LV2/ChordView.lv2"
+build/clap_smoke_test "$A/CLAP/ChordView.clap"
+build/ChordViewUpdateCheckTest_artefacts/Release/ChordViewUpdateCheckTest
 ```
 
-## Licences
+## Licence
 
-Chord View is built with [JUCE](https://juce.com), which is available under the AGPLv3 or a
-commercial JUCE licence. If you distribute builds, you must follow one of them. The other
-dependencies are permissive: clap-juce-extensions, CLAP and clap-helpers (MIT), and the MTS-ESP
-client library (BSD-style, by ODDSound).
+Chord View is free software under the [GNU Affero General Public License](LICENSE), version 3 or
+(at your option) any later version.
+
+It is built with [JUCE](https://juce.com), used under its AGPLv3 licence. The other dependencies
+are permissive: clap-juce-extensions, CLAP and clap-helpers (MIT), and the MTS-ESP client library
+(BSD-style, by ODDSound).

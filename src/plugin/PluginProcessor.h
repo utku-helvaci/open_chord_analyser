@@ -3,6 +3,7 @@
 #include "ChordEngine.h"
 #include "NoteState.h"
 #include "TuningProvider.h"
+#include "UpdateChecker.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -60,6 +61,9 @@ public:
 
     bool mtsSupported() const noexcept;
 
+    /** GitHub release checks, shared by every Chord View in this process. */
+    UpdateChecker& updates() noexcept { return *updateChecker; }
+
 private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void valueTreeRedirected (juce::ValueTree&) override { applySettings(); }
@@ -79,6 +83,8 @@ private:
     juce::ValueTree tree;
     bool applyingBulkChange = false;
     mutable juce::CriticalSection settingsLock;
+
+    juce::SharedResourcePointer<UpdateChecker> updateChecker;
 
     // Audio-thread-only RPN parsing state
     std::array<int, 16> rpnMsb {}, rpnLsb {}, bendSemitones {};

@@ -5,6 +5,7 @@
 #include "core/JustIntonation.h"
 #include "core/Key.h"
 #include "core/Scala.h"
+#include "core/Version.h"
 
 #include <algorithm>
 #include <array>
@@ -446,6 +447,19 @@ void testKeysAndRomanNumerals()
     EXPECT_TRUE (! single.hasKey());
     EXPECT_EQ (cv::keyName (tracker.key(), cv::AccidentalPref::automatic), "C major");
 }
+//==============================================================================
+void testVersions()
+{
+    EXPECT_TRUE (cv::compareVersions ("0.1.0", "0.1.0") == 0);
+    EXPECT_TRUE (cv::compareVersions ("v0.1.0", "0.1.0") == 0);
+    EXPECT_TRUE (cv::compareVersions ("0.2.0", "0.1.0") > 0);
+    EXPECT_TRUE (cv::compareVersions ("0.1.0", "v0.1.1") < 0);
+    EXPECT_TRUE (cv::compareVersions ("0.10.0", "0.9.9") > 0);
+    EXPECT_TRUE (cv::compareVersions ("1.0", "1.0.0") == 0);
+    EXPECT_TRUE (cv::compareVersions ("1.0.0", "1.0.0-beta.2") > 0);
+    EXPECT_TRUE (cv::compareVersions ("1.0.0-rc1", "0.9.0") > 0);
+    EXPECT_TRUE (cv::compareVersions ("", "0.1.0") < 0);
+}
 } // namespace
 
 int main()
@@ -462,6 +476,7 @@ int main()
     testJustIntonation();
     testScala();
     testKeysAndRomanNumerals();
+    testVersions();
 
     std::printf ("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

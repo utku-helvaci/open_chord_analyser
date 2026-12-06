@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Chord View
+GenericName=Chord Analyser
+Comment=Shows the notes and chords you play on a MIDI keyboard, in 12-TET and microtonal tunings
+Exec=chord-view
+Icon=chord-view
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Music;
+Keywords=MIDI;chord;music theory;keyboard;microtonal;EDO;

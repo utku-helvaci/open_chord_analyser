@@ -245,9 +245,15 @@ void ChordWheel::mouseDown (const juce::MouseEvent& e)
         std::array<int, 3> intervals { 0, 4, 7 };
 
         if (hit.ring == Ring::minor)
-            root = floorMod (root + 9, 12), intervals = { 0, 3, 7 };
+        {
+            root = floorMod (root + 9, 12);
+            intervals = { 0, 3, 7 };
+        }
         else if (hit.ring == Ring::diminished)
-            root = floorMod (root + 11, 12), intervals = { 0, 3, 6 };
+        {
+            root = floorMod (root + 11, 12);
+            intervals = { 0, 3, 6 };
+        }
 
         const int bass = 55 + floorMod (root - 7, 12);
 

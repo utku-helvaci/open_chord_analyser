@@ -27,6 +27,7 @@ public:
 private:
     void timerCallback() override;
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    void refreshUpdateButton();
 
     ViewState makeViewState() const;
     void pushView();
@@ -45,13 +46,15 @@ private:
     juce::ComboBox channelBox, tuningBox;
     juce::ToggleButton latchButton { "Latch" };
     juce::Slider edoSlider { juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft };
-    juce::TextButton loadButton { "Load .scl" }, settingsButton { "Settings" };
+    juce::TextButton loadButton { "Load .scl" }, settingsButton { "Settings" }, updateButton;
     juce::TooltipWindow tooltips { this, 700 };
 
     std::vector<int> auditionKeys;
     int auditionChannel = 1;
     bool viewDirty = true;
     bool rememberSize = false; // only once the stored size has been applied
+    bool titleHidden = false;  // the update button took the title's place (narrow window)
+    UpdateChecker::Status lastUpdateStatus = UpdateChecker::Status::unknown;
     uint32_t lastVersion = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordViewEditor)

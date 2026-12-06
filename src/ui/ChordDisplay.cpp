@@ -303,10 +303,11 @@ void ChordDisplay::paint (juce::Graphics& g)
         y = paintRow (g, y, "Key", keyText);
     }
 
-    // In 12-TET only clean readings are interesting (4:5:6, 10:12:15:18); microtonal tunings show any fit
-    const int largest = a.ji.numbers.empty() ? 0 : juce::jmax (a.ji.numbers.front(), a.ji.numbers.back());
+    // In 12-TET only well-known readings are worth showing (4:5:6 major triad, 10:12:15:18 minor 7th...);
+    // microtonal tunings show any fit, and intervals show their ratio
+    const bool knownReading = ! a.ji.name.empty() || a.kind == Analysis::Kind::interval;
 
-    if (live && view.showJi && a.ji.found && (a.tuning != TuningKind::twelveTet || largest <= 18))
+    if (live && view.showJi && a.ji.found && (a.tuning != TuningKind::twelveTet || knownReading))
     {
         juce::String ji = juce::String::fromUTF8 (approxSign) + " " + juce::String (a.ji.text);
 

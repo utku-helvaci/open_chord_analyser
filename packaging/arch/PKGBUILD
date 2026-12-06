@@ -1,0 +1,68 @@
+# Arch Linux package for Chord View.
+#   cd packaging/arch && makepkg -si
+# Builds the tagged release from GitHub. All dependencies are listed as sources, so the CMake
+# build itself never downloads anything.
+
+pkgname=chord-view
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='MIDI effect plugin (VST3, LV2, CLAP, standalone) that shows the chords you play, in 12-TET and microtonal tunings'
+arch=('x86_64' 'aarch64')
+url='https://github.com/utku-helvaci/open_chord_analyser'
+license=('AGPL-3.0-or-later')
+groups=('pro-audio' 'clap-plugins' 'lv2-plugins' 'vst3-plugins')
+depends=('alsa-lib' 'curl' 'fontconfig' 'freetype2' 'glibc' 'libgcc' 'libstdc++'
+         # loaded at runtime by JUCE for the user interface
+         'libx11' 'libxcomposite' 'libxcursor' 'libxext' 'libxi' 'libxinerama' 'libxrandr' 'libxrender')
+makedepends=('cmake' 'ninja')
+optdepends=('clap-host: to use the CLAP plugin'
+            'lv2-host: to use the LV2 plugin'
+            'vst3-host: to use the VST3 plugin')
+
+_juce=9.0.6
+_clapjuce=1a1f724153f7fe9960804b045d8d708f3eb29ac3
+_clap=195b42a004144fab0b3cf95e9c067187d15365b7
+_claphelpers=a380c978f429103e08afc1d17e9efbf3e3c96ee2
+_mtsesp=f214739b8832e7f297cb9970d0c0efbf783f1462
+
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        "JUCE-$_juce.tar.gz::https://github.com/juce-framework/JUCE/archive/refs/tags/$_juce.tar.gz"
+        "clap-juce-extensions-$_clapjuce.tar.gz::https://github.com/free-audio/clap-juce-extensions/archive/$_clapjuce.tar.gz"
+        "clap-$_clap.tar.gz::https://github.com/free-audio/clap/archive/$_clap.tar.gz"
+        "clap-helpers-$_claphelpers.tar.gz::https://github.com/free-audio/clap-helpers/archive/$_claphelpers.tar.gz"
+        "MTS-ESP-$_mtsesp.tar.gz::https://github.com/ODDSound/MTS-ESP/archive/$_mtsesp.tar.gz")
+sha256sums=('SKIP'
+            '103e6c9d5f17f19bc7b5485a890573609d326513aad4db6b045181f4936ef424'
+            '6a3c515103f4f09355fbccd26d72c16b5c6149897c5348c5fd867a99d419a7aa'
+            '30f68830ee462dbe86acf0cdb57743cfb9539c6f1fa0d3e2275aa1b06b179cca'
+            'e902dd65e6b3996c656ece9dfb09e57d7cc28b118ba482cbdf61a1dbdf27abbf'
+            '216914517b235b8c8dc3d70784bd4645f71373800a044d77745a9c95e10fe5a4')
+
+prepare() {
+  # clap-juce-extensions expects its two git submodules in clap-libs/
+  cd "clap-juce-extensions-$_clapjuce/clap-libs"
+  rm -rf clap clap-helpers
+  ln -s "$srcdir/clap-$_clap" clap
+  ln -s "$srcdir/clap-helpers-$_claphelpers" clap-helpers
+}
+
+build() {
+  cmake -S "open_chord_analyser-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCHORDVIEW_GITHUB_REPO="${url#https://github.com/}" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+    -DFETCHCONTENT_SOURCE_DIR_JUCE="$srcdir/JUCE-$_juce" \
+    -DFETCHCONTENT_SOURCE_DIR_CLAP_JUCE_EXTENSIONS="$srcdir/clap-juce-extensions-$_clapjuce" \
+    -DFETCHCONTENT_SOURCE_DIR_MTS_ESP="$srcdir/MTS-ESP-$_mtsesp"
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build --component chordview
+}

@@ -20,7 +20,19 @@ struct Scenario
     std::vector<Messages> steps; // processed one after another, with a few UI frames in between
     bool settingsOpen = false;
     int width = 1000, height = 620;
+    juce::String latestRelease {}; // pretend GitHub reported this version (empty: up to date)
 };
+
+/** Writes the update checker's cache as if GitHub had just been asked, so it never goes online. */
+void seedUpdateCache (const juce::String& latestRelease)
+{
+    juce::PropertiesFile cache (UpdateChecker::storeOptions());
+    cache.setValue ("checkForUpdates", true);
+    cache.setValue ("lastUpdateCheck", juce::String (juce::Time::currentTimeMillis()));
+    cache.setValue ("latestVersion", latestRelease);
+    cache.setValue ("latestReleaseUrl", "https://github.com/example/chord-view-snapshot/releases/latest");
+    cache.saveIfNeeded();
+}
 
 Messages notesOn (std::initializer_list<int> keys, int channel = 1)
 {
@@ -62,6 +74,7 @@ const char* justScale = "! ji7.scl\n7-limit just intonation\n12\n16/15\n9/8\n6/5
 
 void render (const juce::File& directory, const Scenario& scenario)
 {
+    seedUpdateCache (scenario.latestRelease);
     ChordViewProcessor processor;
 
     if (scenario.configure)
@@ -176,6 +189,11 @@ int main (int argc, char* argv[])
               p.setSetting (settings::edoSize, 31);
           },
           { notesOn ({ 60, 69, 78, 87 }) }, true },
+
+        // A newer release on GitHub shows an update button in the header
+        { "12_update_available.png", {}, { notesOn ({ 55, 59, 62, 65 }) }, false, 1000, 620, "0.2.0" },
+        { "13_update_narrow.png", [] (ChordViewProcessor& p) { p.setSetting (settings::tuningMode, 1); },
+          { notesOn ({ 60, 70, 78 }) }, true, 760, 500, "0.2.0" },
 
         // Letting go of a chord one note at a time must not add the leftovers to the history
         { "11_release_history.png",
