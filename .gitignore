@@ -1,0 +1,12 @@
+# Reference screenshots of the plugin that inspired this project (not part of the source)
+examples_ss/
+
+# Build output
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Tooling caches
+.cache/
+compile_commands.json
